@@ -38,12 +38,16 @@ def _canonical_json(metadata: dict[str, Any]) -> bytes:
     return json.dumps(metadata, separators=(",", ":"), sort_keys=True).encode("utf-8")
 
 
-def _is_hex_32(value: Any) -> bool:
+def is_hex_32(value: Any) -> bool:
     if not isinstance(value, str):
         return False
-    # ``int(value, 16)`` also accepts a ``0x`` prefix and surrounding whitespace,
-    # which would let malformed hashes through; match the 32-byte hex shape exactly.
+    # ``int(value, 16)`` also accepts a ``0x`` prefix, digit-group underscores,
+    # and surrounding whitespace, which would let malformed hashes through;
+    # match the 32-byte hex shape exactly.
     return _HEX_32_PATTERN.fullmatch(value) is not None
+
+
+_is_hex_32 = is_hex_32
 
 
 def _validate_timestamp(value: Any) -> None:

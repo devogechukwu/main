@@ -136,7 +136,7 @@ try:
 except ImportError:
     generate_silent_witness = None
     generate_aggregated_proof = None
-from envelope import ALLOWED_TIERS, validate_v2 as validate_embed_metadata
+from envelope import ALLOWED_TIERS, is_hex_32, validate_v2 as validate_embed_metadata
 from metadata_errors import (
     METADATA_MALFORMED,
     METADATA_OVERSIZED,
@@ -1497,6 +1497,7 @@ def create_app() -> Flask:
                 message="video_hash must be a 32-byte hex string",
                 status=400,
             )
+        video_hash = video_hash.lower()
 
         limit = request.args.get("limit", "25")
         cursor_token = request.args.get("cursor")
@@ -1554,6 +1555,7 @@ def create_app() -> Flask:
                 message="output_digest must be a 32-byte hex string",
                 status=400,
             )
+        output_digest = output_digest.lower()
 
         record = find_lineage_by_output_digest(output_digest)
         if not record:
@@ -1579,6 +1581,8 @@ def create_app() -> Flask:
             return jsonify({"error": "outputDigest is required"}), 400
         if not is_hex_32(output_digest):
             return jsonify({"error": "outputDigest must be a 32-byte hex string"}), 400
+        output_digest = output_digest.lower()
+        payload = {**payload, "outputDigest": output_digest}
 
         try:
             manifest_canonical = canonical_lineage_manifest(payload)
@@ -1647,6 +1651,11 @@ def create_app() -> Flask:
             if not video_hash and not proof_id:
                 results.append({"status": "malformed", "error": "must provide videoHash or proofId", "index": idx})
                 continue
+
+            if video_hash is not None:
+                video_hash = video_hash.lower()
+            if proof_id is not None:
+                proof_id = proof_id.lower()
 
             try:
                 events = []
@@ -1725,6 +1734,10 @@ def create_app() -> Flask:
                     status=400,
                     cli_code=MALFORMED_INPUT,
                 )
+
+        video_hash = video_hash.lower()
+        metadata_hash = metadata_hash.lower()
+        proof_id = proof_id.lower()
 
         tier = payload.get("tier")
         if tier not in ALLOWED_TIERS:
@@ -2006,6 +2019,7 @@ def create_app() -> Flask:
         evidence_digest = payload.get("evidenceDigest")
         if not is_hex_32(evidence_digest):
             return jsonify({"error": "evidenceDigest must be a 32-byte hex string"}), 400
+        evidence_digest = evidence_digest.lower()
         
         from time_attestation import create_time_attestation, encode_time_attestation, check_backdating_risk
         
@@ -2108,6 +2122,7 @@ def create_app() -> Flask:
         evidence_digest = payload.get("evidenceDigest")
         if not is_hex_32(evidence_digest):
             return jsonify({"error": "evidenceDigest must be a 32-byte hex string"}), 400
+        evidence_digest = evidence_digest.lower()
         
         from time_attestation import (
             decode_time_attestation,
@@ -2132,6 +2147,7 @@ def create_app() -> Flask:
     def proof_history(proof_id: str):
         if not is_hex_32(proof_id):
             return jsonify({"error": "proof_id must be a 32-byte hex string"}), 400
+        proof_id = proof_id.lower()
 
         limit = request.args.get("limit", "50")
         offset = request.args.get("offset", "0")
@@ -2160,6 +2176,7 @@ def create_app() -> Flask:
 
         if not is_hex_32(proof_id):
             return jsonify({"error": "proofId must be a 32-byte hex string"}), 400
+        proof_id = proof_id.lower()
         if not isinstance(action, str) or not action:
             return jsonify({"error": "action is required"}), 400
         if reason_code is None or not isinstance(reason_code, int):
@@ -2205,6 +2222,7 @@ def create_app() -> Flask:
                 message="videoHash must be a 32-byte hex string",
                 status=400,
             )
+        video_hash = video_hash.lower()
         credential_secret = payload.get("credentialSecret")
         nullifier_secret = payload.get("nullifierSecret")
         if not is_field_decimal(credential_secret):
@@ -2356,9 +2374,12 @@ def create_app() -> Flask:
                 "error": f"videoHashes exceeds maximum aggregation size ({MAX_AGGREGATION_SIZE})"
             }), 400
 
+        normalized_video_hashes = []
         for i, video_hash in enumerate(video_hashes):
             if not is_hex_32(video_hash):
                 return jsonify({"error": f"videoHashes[{i}] must be a 32-byte hex string"}), 400
+            normalized_video_hashes.append(video_hash.lower())
+        video_hashes = normalized_video_hashes
 
         credential_secret = payload.get("credentialSecret")
         nullifier_secret = payload.get("nullifierSecret")
@@ -2409,6 +2430,7 @@ def create_app() -> Flask:
     def get_schema(schema_hash: str):
         if not is_hex_32(schema_hash):
             return jsonify({"error": "schemaHash must be a 32-byte hex string"}), 400
+        schema_hash = schema_hash.lower()
         schema = resolve_schema(schema_hash)
         if schema is None:
             return jsonify({"error": "schema not found"}), 404
@@ -2502,6 +2524,7 @@ def create_app() -> Flask:
                 status=400,
                 cli_code=MALFORMED_INPUT,
             )
+        evidence_digest = evidence_digest.lower()
 
         device_key = payload.get("device_key")
         if device_key is None:
@@ -2514,6 +2537,8 @@ def create_app() -> Flask:
                 status=400,
                 cli_code=MALFORMED_INPUT,
             )
+        if device_key is not None:
+            device_key = device_key.lower()
 
         try:
             decoded = decode_attestation(attestation_raw)
@@ -2908,16 +2933,6 @@ def current_trace_fields() -> dict:
         route=request_route() if request else None,
         path=getattr(request, "path", None),
     )
-
-
-def is_hex_32(value: object) -> bool:
-    if not isinstance(value, str) or len(value) != 64:
-        return False
-    try:
-        int(value, 16)
-    except ValueError:
-        return False
-    return True
 
 
 # Fields of an internal job record that GET /api/jobs/<id> never returns:
